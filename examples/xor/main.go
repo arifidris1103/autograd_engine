@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/arifidris1103/autograd_engine/autograd"
 	"github.com/arifidris1103/autograd_engine/nn"
@@ -11,9 +12,10 @@ func main() {
 	inputs := [][]float64{{0, 0}, {0, 1}, {1, 0}, {1, 1}}
 	targets := []float64{-1, 1, 1, -1}
 
-	model := nn.NewMLP(2, []int{4, 1})
+	model := nn.NewMLP(2, []int{256, 1})
 	learningRate := 0.1
 
+	start := time.Now()
 	for step := 0; step <= 500; step++ {
 		// 1. GUESS and SCORE: run every example, add up the squared errors.
 		loss := autograd.New(0)
@@ -41,6 +43,7 @@ func main() {
 			fmt.Printf("step %3d   loss %.4f\n", step, loss.Data)
 		}
 	}
+	fmt.Println("training time:", time.Since(start))
 
 	// See what it learned.
 	fmt.Println("\nFinal answers:")
