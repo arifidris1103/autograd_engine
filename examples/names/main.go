@@ -71,6 +71,27 @@ func main() {
 	fmt.Printf("\ntraining time: %v\n", time.Since(start).Round(time.Second))
 	fmt.Printf("train loss %.4f   val loss %.4f   (bigram val: 2.4550)\n",
 		evalLoss(model, trainX, trainY), evalLoss(model, valX, valY))
+
+	// Generate names at three temperatures, and mark any that are real names.
+	real := map[string]bool{}
+	for _, w := range words {
+		real[w] = true
+	}
+	r := rand.New(rand.NewSource(7))
+	for _, temperature := range []float64{1.0, 0.5, 1.5} {
+		fmt.Printf("\n--- temperature %.1f\n", temperature)
+		found := 0
+		for i := 0; i < 20; i++ {
+			name := sample(model, v, r, temperature)
+			if real[name] {
+				fmt.Printf("  %s  (real name)\n", name)
+				found++
+			} else {
+				fmt.Printf("  %s\n", name)
+			}
+		}
+		fmt.Printf("  %d of 20 are real names\n", found)
+	}
 }
 
 // evalLoss is the average loss over every example, worked out in chunks of
@@ -83,4 +104,24 @@ func evalLoss(m *nn.CharModel, x [][]int, y []int) float64 {
 		total += loss.Data[0] * float64(end-start) // undo the average, to re-average over all
 	}
 	return total / float64(len(y))
+}
+
+// sample makes up one name: start from "...", predict the next letter,
+// pick one at random, slide it into the context, and repeat until End.
+func sample(m *nn.CharModel, v *text.Vocab, r *rand.Rand, temperature float64) string {
+	context := make([]int, contextLen) // "..."
+	name := ""
+	for len(name) < 30 { // safety limit, in case it never picks End
+		scores := m.Forward([][]int{context})
+		for i := range scores.Data {
+			scores.Data[i] /= temperature
+		}
+		next := text.Pick(tensor.Softmax(scores).Data, r)
+		if next == v.Encode(text.End) {
+			break
+		}
+		name += string(v.Decode(next))
+		context = append(context[1:], next) // slide the window along
+	}
+	return name
 }
