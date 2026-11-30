@@ -322,3 +322,35 @@ func Argmax(a *Tensor) []int {
 	}
 	return guesses
 }
+
+// Embed looks up one row of table for every id, and lays each example's rows
+// side by side. table is vocab × dim; ids has one list per example.
+// With 3 ids per example, the result is examples × (3 × dim).
+func Embed(table *Tensor, ids [][]int) *Tensor {
+	n, perRow, dim := len(ids), len(ids[0]), table.Cols
+	out := New(n, perRow*dim)
+	for r, row := range ids {
+		if len(row) != perRow {
+			panic(fmt.Sprintf("Embed: example %d has %d ids, expected %d", r, len(row), perRow))
+		}
+		for k, id := range row {
+			if id < 0 || id >= table.Rows {
+				panic(fmt.Sprintf("Embed: id %d out of range 0..%d", id, table.Rows-1))
+			}
+			start := r*perRow*dim + k*dim
+			copy(out.Data[start:start+dim], table.Data[id*dim:(id+1)*dim])
+		}
+	}
+	out.children = []*Tensor{table}
+	out.backward = func() {
+		for r, row := range ids {
+			for k, id := range row {
+				start := r*perRow*dim + k*dim
+				for j := 0; j < dim; j++ {
+					table.Grad[id*dim+j] += out.Grad[start+j] // shares add up per letter
+				}
+			}
+		}
+	}
+	return out
+}
