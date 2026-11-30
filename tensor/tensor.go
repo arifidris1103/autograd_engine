@@ -91,8 +91,8 @@ func MatMul(a, b *Tensor) *Tensor {
 	out.children = []*Tensor{a, b}
 	out.backward = func() {
 		g := out.gradGrid()
-		addInto(a.Grad, matmul(g, Transpose(b)).Data) // grad A = grad C × Bᵀ
-		addInto(b.Grad, matmul(Transpose(a), g).Data) // grad B = Aᵀ × grad C
+		addInto(a.Grad, matmul(g, transpose(b)).Data) // grad A = grad C × Bᵀ
+		addInto(b.Grad, matmul(transpose(a), g).Data) // grad B = Aᵀ × grad C
 	}
 	return out
 }
@@ -204,9 +204,8 @@ func Sum(a *Tensor) *Tensor {
 	return out
 }
 
-// Transpose flips t across its diagonal: row r, column c becomes row c, column r.
 // Like matmul, it does no gradient tracking — MatMul's backward uses it.
-func Transpose(t *Tensor) *Tensor {
+func transpose(t *Tensor) *Tensor {
 	out := New(t.Cols, t.Rows) // flipped shape
 	for r := 0; r < t.Rows; r++ {
 		for c := 0; c < t.Cols; c++ {
@@ -349,6 +348,125 @@ func Embed(table *Tensor, ids [][]int) *Tensor {
 				for j := 0; j < dim; j++ {
 					table.Grad[id*dim+j] += out.Grad[start+j] // shares add up per letter
 				}
+			}
+		}
+	}
+	return out
+}
+
+// ---------- transformer operations ----------
+
+// Add adds two same-size grids, number by number.
+func Add(a, b *Tensor) *Tensor {
+	sameSize("Add", a, b)
+	out := New(a.Rows, a.Cols)
+	for i := range a.Data {
+		out.Data[i] = a.Data[i] + b.Data[i]
+	}
+	out.children = []*Tensor{a, b}
+	out.backward = func() {
+		for i, g := range out.Grad {
+			a.Grad[i] += g
+			b.Grad[i] += g
+		}
+	}
+	return out
+}
+
+// Scale multiplies every number by s.
+func Scale(a *Tensor, s float64) *Tensor {
+	out := New(a.Rows, a.Cols)
+	for i, v := range a.Data {
+		out.Data[i] = v * s
+	}
+	out.children = []*Tensor{a}
+	out.backward = func() {
+		for i, g := range out.Grad {
+			a.Grad[i] += s * g
+		}
+	}
+	return out
+}
+
+// Transpose flips a across its diagonal, and passes gradients back.
+func Transpose(a *Tensor) *Tensor {
+	out := transpose(a)
+	out.children = []*Tensor{a}
+	out.backward = func() {
+		for r := 0; r < a.Rows; r++ {
+			for c := 0; c < a.Cols; c++ {
+				a.Grad[r*a.Cols+c] += out.Grad[c*out.Cols+r] // flip the gradient back
+			}
+		}
+	}
+	return out
+}
+
+// ConcatCols lays grids with the same number of rows side by side.
+func ConcatCols(parts ...*Tensor) *Tensor {
+	rows, cols := parts[0].Rows, 0
+	for _, p := range parts {
+		if p.Rows != rows {
+			panic("ConcatCols: all parts need the same number of rows")
+		}
+		cols += p.Cols
+	}
+	out := New(rows, cols)
+	offset := 0
+	for _, p := range parts {
+		for r := 0; r < rows; r++ {
+			copy(out.Data[r*cols+offset:r*cols+offset+p.Cols], p.Data[r*p.Cols:(r+1)*p.Cols])
+		}
+		offset += p.Cols
+	}
+	out.children = parts
+	out.backward = func() {
+		offset := 0
+		for _, p := range parts {
+			for r := 0; r < rows; r++ {
+				for c := 0; c < p.Cols; c++ {
+					p.Grad[r*p.Cols+c] += out.Grad[r*cols+offset+c]
+				}
+			}
+			offset += p.Cols
+		}
+	}
+	return out
+}
+
+// CausalSoftmax turns each row of a square grid into probabilities, but row r
+// may only use columns 0..r: no peeking at later positions.
+func CausalSoftmax(a *Tensor) *Tensor {
+	if a.Rows != a.Cols {
+		panic(fmt.Sprintf("CausalSoftmax: need a square grid, got %dx%d", a.Rows, a.Cols))
+	}
+	n := a.Rows
+	out := New(n, n) // later columns stay 0: no attention to the future
+	for r := 0; r < n; r++ {
+		biggest := a.At(r, 0)
+		for c := 1; c <= r; c++ {
+			biggest = math.Max(biggest, a.At(r, c))
+		}
+		total := 0.0
+		for c := 0; c <= r; c++ {
+			e := math.Exp(a.At(r, c) - biggest)
+			out.Set(r, c, e)
+			total += e
+		}
+		for c := 0; c <= r; c++ {
+			out.Set(r, c, out.At(r, c)/total)
+		}
+	}
+	out.children = []*Tensor{a}
+	out.backward = func() {
+		for r := 0; r < n; r++ {
+			// dot = the probability-weighted average of this row's gradients
+			dot := 0.0
+			for c := 0; c <= r; c++ {
+				dot += out.At(r, c) * out.Grad[r*n+c]
+			}
+			for c := 0; c <= r; c++ {
+				a.Grad[r*n+c] += out.At(r, c) * (out.Grad[r*n+c] - dot)
 			}
 		}
 	}
