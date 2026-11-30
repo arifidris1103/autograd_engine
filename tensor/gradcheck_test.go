@@ -61,3 +61,14 @@ func twoLayerCheck(t *testing.T, activation func(*Tensor) *Tensor) {
 
 func TestGradientCheck(t *testing.T)     { twoLayerCheck(t, Tanh) }
 func TestGradientCheckReLU(t *testing.T) { twoLayerCheck(t, ReLU) }
+
+func TestGradientCheckSoftmaxCrossEntropy(t *testing.T) {
+	x := randomGrid(4, 3)                      // 4 examples, 3 inputs
+	w, b := randomGrid(3, 5), randomGrid(1, 5) // 5 classes
+	labels := []int{0, 3, 4, 1}
+
+	lossFn := func() *Tensor {
+		return SoftmaxCrossEntropy(AddRow(MatMul(x, w), b), labels)
+	}
+	checkGradients(t, lossFn, map[string]*Tensor{"x": x, "w": w, "b": b})
+}

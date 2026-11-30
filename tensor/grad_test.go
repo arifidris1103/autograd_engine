@@ -1,6 +1,9 @@
 package tensor
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func sameNumbers(t *testing.T, name string, got, want []float64) {
 	t.Helper()
@@ -57,4 +60,59 @@ func TestReLUGrad(t *testing.T) {
 		t.Errorf("y = %v, want 3.5", y.Data[0])
 	}
 	sameNumbers(t, "a.Grad", a.Grad, []float64{0, 0, 1, 1}) // blocked, blocked, through, through
+}
+
+func close(a, b float64) bool { return math.Abs(a-b) < 1e-4 }
+
+func TestSoftmax(t *testing.T) {
+	p := Softmax(FromSlice(3, 3, []float64{
+		0, 0, 0, // equal scores → equal probabilities
+		1, 2, 3,
+		1000, 1001, 1002, // huge scores: must not become NaN
+	}))
+	want := []float64{
+		0.3333, 0.3333, 0.3333,
+		0.0900, 0.2447, 0.6652,
+		0.0900, 0.2447, 0.6652, // same as row 2 — shifting scores changes nothing
+	}
+	for i := range want {
+		if !close(p.Data[i], want[i]) {
+			t.Errorf("p[%d] = %v, want about %v", i, p.Data[i], want[i])
+		}
+	}
+}
+
+func TestCrossEntropyUnsure(t *testing.T) {
+	scores := FromSlice(1, 2, []float64{0, 0}) // 50/50
+	loss := SoftmaxCrossEntropy(scores, []int{0})
+	loss.Backward()
+
+	if !close(loss.Data[0], 0.6931) { // -log(0.5)
+		t.Errorf("loss = %v, want about 0.6931", loss.Data[0])
+	}
+	// correct: 0.5 - 1 = -0.5 (push up).  wrong: 0.5 (push down)
+	if !close(scores.Grad[0], -0.5) || !close(scores.Grad[1], 0.5) {
+		t.Errorf("grad = %v, want about [-0.5 0.5]", scores.Grad)
+	}
+}
+
+func TestCrossEntropyWrong(t *testing.T) {
+	scores := FromSlice(1, 2, []float64{2, 0})    // confident in column 0...
+	loss := SoftmaxCrossEntropy(scores, []int{1}) // ...but column 1 is correct
+	loss.Backward()
+
+	if !close(loss.Data[0], 2.1269) { // -log(0.1192)
+		t.Errorf("loss = %v, want about 2.1269", loss.Data[0])
+	}
+	// wrong: 0.8808 (push down).  correct: 0.1192 - 1 = -0.8808 (push up)
+	if !close(scores.Grad[0], 0.8808) || !close(scores.Grad[1], -0.8808) {
+		t.Errorf("grad = %v, want about [0.8808 -0.8808]", scores.Grad)
+	}
+}
+
+func TestArgmax(t *testing.T) {
+	got := Argmax(FromSlice(2, 3, []float64{1, 5, 2, 9, 0, 3}))
+	if got[0] != 1 || got[1] != 0 {
+		t.Errorf("Argmax = %v, want [1 0]", got)
+	}
 }

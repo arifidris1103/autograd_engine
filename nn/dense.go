@@ -28,7 +28,7 @@ func (d *Dense) Forward(x *tensor.Tensor) *tensor.Tensor {
 	return tensor.AddRow(tensor.MatMul(x, d.W), d.B)
 }
 
-// Network is layers in a chain, with tanh after each one.
+// Network is layers in a chain: ReLU after hidden layers, tanh after the last.
 type Network struct {
 	Layers []*Dense
 }

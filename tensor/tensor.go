@@ -244,3 +244,81 @@ func (t *Tensor) Backward() {
 		}
 	}
 }
+
+// Softmax turns each row of scores into probabilities that add up to 1.
+// Like Transpose, it does no gradient tracking: we use it for reading answers.
+func Softmax(a *Tensor) *Tensor {
+	out := New(a.Rows, a.Cols)
+	for r := 0; r < a.Rows; r++ {
+		row := a.Data[r*a.Cols : (r+1)*a.Cols]
+
+		biggest := row[0]
+		for _, v := range row {
+			if v > biggest {
+				biggest = v
+			}
+		}
+
+		total := 0.0
+		for c, v := range row {
+			e := math.Exp(v - biggest) // subtract the biggest so exp can't overflow
+			out.Data[r*a.Cols+c] = e
+			total += e
+		}
+		for c := 0; c < a.Cols; c++ {
+			out.Data[r*a.Cols+c] /= total
+		}
+	}
+	return out
+}
+
+// SoftmaxCrossEntropy turns each row of scores into probabilities and returns
+// the average of -log(probability of the correct answer) as a 1×1 loss.
+// labels[r] is the correct column for row r.
+func SoftmaxCrossEntropy(scores *Tensor, labels []int) *Tensor {
+	if len(labels) != scores.Rows {
+		panic(fmt.Sprintf("SoftmaxCrossEntropy: %d rows but %d labels", scores.Rows, len(labels)))
+	}
+	probs := Softmax(scores)
+	n := float64(scores.Rows)
+
+	out := New(1, 1)
+	for r, label := range labels {
+		if label < 0 || label >= scores.Cols {
+			panic(fmt.Sprintf("SoftmaxCrossEntropy: label %d out of range 0..%d", label, scores.Cols-1))
+		}
+		out.Data[0] -= math.Log(probs.At(r, label))
+	}
+	out.Data[0] /= n // average, not sum
+
+	out.children = []*Tensor{scores}
+	out.backward = func() {
+		g := out.Grad[0] / n
+		for r, label := range labels {
+			for c := 0; c < scores.Cols; c++ {
+				p := probs.At(r, c)
+				if c == label {
+					p -= 1 // the correct answer: probability - 1
+				}
+				scores.Grad[r*scores.Cols+c] += p * g
+			}
+		}
+	}
+	return out
+}
+
+// Argmax returns, for each row, the column with the biggest number:
+// the network's guess.
+func Argmax(a *Tensor) []int {
+	guesses := make([]int, a.Rows)
+	for r := 0; r < a.Rows; r++ {
+		best := 0
+		for c := 1; c < a.Cols; c++ {
+			if a.At(r, c) > a.At(r, best) {
+				best = c
+			}
+		}
+		guesses[r] = best
+	}
+	return guesses
+}
