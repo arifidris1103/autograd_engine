@@ -2,9 +2,12 @@
 
 A neural network engine written from scratch in Go, using only the standard library.
 
-It includes reverse-mode automatic differentiation (autograd), a tensor type, layers, a training loop and an MNIST data loader. Trained on handwritten digits, it reaches **97.19% test accuracy on MNIST**.
+It includes reverse-mode automatic differentiation (autograd), a tensor type, layers, a training loop and data loaders. Built on it:
 
-The long-term goal is a small character-level language model and then a tiny transformer, all built on this engine.
+- a digit classifier that reaches **97.19% test accuracy on MNIST**
+- a character-level language model that invents new names, cutting validation loss from **2.4550** (a counting baseline) to **2.1492**
+
+Next is a tiny transformer with self-attention, built on the same engine.
 
 ## Results
 
@@ -34,15 +37,33 @@ The same XOR training (500 steps) on the first engine, which stores one object p
 
 The gap grows with network size: the scalar engine creates a new object and closure for every arithmetic operation, while the tensor engine creates about nine grids per step regardless of width.
 
+### Character-level language model (names)
+
+Trained on 32,033 English first names to predict the next letter from the previous three. Every model is measured on the same 10% of names held back from training.
+
+| Model | Validation loss |
+|---|---|
+| Guessing evenly among 27 characters | 3.2958 |
+| Bigram (counting letter pairs) | 2.4550 |
+| Neural model, 1 letter of context | 2.4572 |
+| **Neural model, 3 letters of context** | **2.1492** |
+
+Network: 3 letters → 10-number embedding each → 200 ReLU neurons → 27 scores. 30,000 steps, batch size 32, learning rate 0.1 dropping to 0.01 for the last 10,000 steps. About 53 seconds of training.
+
+Some names it invented: *camariyah, daleigh, kashana, dalanna, zaylera, veston*.
+
 ## Project layout
 
 ```
 autograd/   scalar autograd: a Value that remembers how it was computed
-tensor/     2-D tensors with autograd: MatMul, AddRow, ReLU, Tanh,
-            Sub, Mul, Sum, SoftmaxCrossEntropy, plus Softmax, Argmax, Transpose
-nn/         layers: a scalar MLP (nn.go) and a tensor-based Dense/Network (dense.go)
+tensor/     2-D tensors with autograd: MatMul, AddRow, ReLU, Tanh, Sub, Mul,
+            Sum, Embed, SoftmaxCrossEntropy, plus Softmax, Argmax, Transpose
+nn/         layers: a scalar MLP (nn.go), a tensor-based Dense/Network (dense.go)
+            and a character-level model (charmodel.go)
 data/       MNIST loader (reads the original gzipped IDX files)
-examples/   runnable programs: xor, xor_tensor, mnist_peek, mnist
+text/       vocabulary, next-character examples, train/validation split, bigram model
+examples/   runnable programs: xor, xor_tensor, mnist_peek, mnist,
+            names_peek, bigram, names
 ```
 
 ## Running it
@@ -58,6 +79,11 @@ go run ./examples/xor_tensor
 # MNIST: download the data first (see below)
 go run ./examples/mnist_peek   # print a few digits as text art
 go run ./examples/mnist        # train and report test accuracy
+
+# names: download the data first (see below)
+go run ./examples/names_peek   # vocabulary and example training pairs
+go run ./examples/bigram       # counting baseline and its made-up names
+go run ./examples/names        # train the neural model and generate names
 ```
 
 **Getting MNIST.** The data isn't committed. Download the four files into `data/mnist/`:
@@ -71,6 +97,12 @@ cd ../..
 ```
 
 If you already have Keras's `mnist.npz`, `python examples/convert_mnist.py` writes the same four files from it.
+
+**Getting the names.**
+
+```bash
+curl -fL -o data/names.txt https://raw.githubusercontent.com/karpathy/makemore/master/names.txt
+```
 
 ## How it's tested
 
@@ -116,6 +148,25 @@ Wide networks exposed **saturation**: at width 256 with weights between −1 and
 - **ReLU:** at width 256, ReLU reached loss 0.031 against tanh's 0.074 in the same number of steps. At width 4 it got stuck in 2 runs out of 5 because of **dead neurons**: when a neuron's output is 0 for every input, its gradient is also 0 and it never recovers. The stuck losses (2.67 and 2.00) were exactly what lumping the inputs together predicts.
 - **Softmax cross-entropy:** the combined gradient is simply probability − 1 for the correct class and probability for the others. A network that knows nothing starts at −log(0.1) ≈ 2.30, and my first loss was 2.3068.
 
+### 6. A character-level language model
+
+The same job a large language model does, at a tiny scale: look at what came before and predict what comes next, then generate text one character at a time.
+
+- **Baseline first.** A bigram model just counts which letter follows which. It needs no training and sets the bar: validation loss 2.4550. Without smoothing (starting every count at 1), its validation loss is infinite, because some letter pairs in the held-back names never appear in the training names, and −log(0) is infinity.
+- **Embeddings.** Each letter gets a learned row of 10 numbers instead of an arbitrary ID. The new `Embed` operation looks rows up and lays them side by side; its gradient copies back to the row it came from, and shares add up when a letter repeats. It's equivalent to multiplying a one-hot vector by a weight grid, without the multiplications by zero.
+- **Where the improvement came from.** With 1 letter of context the neural model scored 2.4572, the same as counting. All of the gain to 2.1492 came from the extra context, not from the network itself.
+- **Learning-rate decay.** Dropping from 0.1 to 0.01 for the final third improved validation loss from 2.1740 to 2.1492.
+- **Temperature.** Dividing scores by the temperature before softmax controls variety. At 0.1 every name started with `a` and the same few names repeated; at 0.5, 11 of 20 were real names; at 1.5 names became long and strange, because flattening the probabilities takes probability away from "end of name" at exactly the points where a name should stop.
+- **What context fixes, and what it doesn't.** Over 1,000 generated names each:
+
+  | Problem | Bigram | Neural (3 letters) | Real names |
+  |---|---|---|---|
+  | Names of 0–1 letters | 142 | 0 | 0 |
+  | Triple letters, like `eee` | 10 | 0 | 0 |
+  | Names of 12+ letters | 151 | 53 | 2 |
+
+  Three letters of context fix the first two, because the model can see that it's at the start of a name or has already repeated a letter. Long names only partly improve: a 3-letter window can't see how long the name already is. That is the problem attention, in milestone 7, is designed to solve.
+
 ## Roadmap
 
 - [x] 1. Scalar autograd
@@ -123,10 +174,12 @@ Wide networks exposed **saturation**: at width 256 with weights between −1 and
 - [x] 3. Numerical gradient check
 - [x] 4. Tensor engine
 - [x] 5. MNIST: 97.19%
-- [ ] 6. Character-level model that predicts the next letter
+- [x] 6. Character-level model: validation loss 2.1492 vs 2.4550 for counting
 - [ ] 7. Tiny transformer with self-attention
 - [ ] Faster matrix multiply (benchmarks, cache-friendly loops, goroutines)
 
 ## Acknowledgements
 
 Inspired by Matteo Madeddu's post [Build a multilayer perceptron with Golang](https://madeddu.xyz/posts/neuralnetwork/). This project takes a different design (autograd and tensors rather than per-neuron structs) and is written independently.
+
+The names dataset comes from Andrej Karpathy's [makemore](https://github.com/karpathy/makemore).
