@@ -40,3 +40,19 @@ func TestExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestSequence(t *testing.T) {
+	v := NewVocab([]string{"emma"}) // . a e m → 0 1 2 3
+	input, target := Sequence("emma", v)
+
+	wantInput := []int{0, 2, 3, 3, 1}  // . e m m a
+	wantTarget := []int{2, 3, 3, 1, 0} // e m m a .
+	for i := range wantInput {
+		if input[i] != wantInput[i] || target[i] != wantTarget[i] {
+			t.Fatalf("got input %v target %v, want %v %v", input, target, wantInput, wantTarget)
+		}
+	}
+	if MaxLen([]string{"ab", "emma"}) != 5 {
+		t.Errorf("MaxLen = %d, want 5", MaxLen([]string{"ab", "emma"}))
+	}
+}

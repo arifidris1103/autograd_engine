@@ -76,3 +76,23 @@ func Examples(words []string, v *Vocab, contextLen int) (contexts [][]int, targe
 	}
 	return contexts, targets
 }
+
+// Sequence turns a word into the transformer's input and targets:
+// "emma" → input ". e m m a", target "e m m a ." (the input shifted by one).
+func Sequence(word string, v *Vocab) (input, target []int) {
+	input = []int{v.Encode(End)}
+	for _, ch := range word {
+		input = append(input, v.Encode(ch))
+	}
+	target = append(append([]int(nil), input[1:]...), v.Encode(End))
+	return input, target
+}
+
+// MaxLen is the longest sequence any word needs: its letters plus End.
+func MaxLen(words []string) int {
+	longest := 0
+	for _, w := range words {
+		longest = max(longest, len([]rune(w))+1)
+	}
+	return longest
+}
