@@ -12,7 +12,7 @@ func main() {
 	targets := []float64{-1, 1, 1, -1}
 
 	model := nn.NewMLP(2, []int{4, 1})
-	learningRate := 0.1 // how big each nudge is
+	learningRate := 0.1
 
 	for step := 0; step <= 500; step++ {
 		// 1. GUESS and SCORE: run every example, add up the squared errors.
