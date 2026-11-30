@@ -43,14 +43,12 @@ func NewNetwork(nInputs int, sizes []int) *Network {
 	return n
 }
 
-// ReLU after hidden layers, tanh after the last
+// / Network is layers in a chain: ReLU after hidden layers; the last layer outputs raw scores.
 func (n *Network) Forward(x *tensor.Tensor) *tensor.Tensor {
 	for i, layer := range n.Layers {
 		x = layer.Forward(x)
 		if i < len(n.Layers)-1 {
-			x = tensor.ReLU(x) // hidden layers
-		} else {
-			x = tensor.Tanh(x) // last layer
+			x = tensor.ReLU(x) // hidden layers only
 		}
 	}
 	return x

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/arifidris1103/autograd_engine/tensor"
 )
 
 const ImageSize = 28 * 28 // 784 pixels per image
@@ -75,4 +77,18 @@ func readGzip(path string) ([]byte, error) {
 	defer gz.Close()
 
 	return io.ReadAll(gz)
+}
+
+// Batch turns the chosen images into a grid (one row per image, pixels
+// scaled to 0–1) and returns their labels.
+func (d *Dataset) Batch(indices []int) (*tensor.Tensor, []int) {
+	x := tensor.New(len(indices), ImageSize)
+	labels := make([]int, len(indices))
+	for row, i := range indices {
+		for c, p := range d.Image(i) {
+			x.Data[row*ImageSize+c] = float64(p) / 255
+		}
+		labels[row] = d.Labels[i]
+	}
+	return x, labels
 }

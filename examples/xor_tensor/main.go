@@ -24,7 +24,7 @@ func main() {
 	start := time.Now()
 	for step := 0; step <= 500; step++ {
 		// 1. GUESS and SCORE — every example at once.
-		guess := model.Forward(x)
+		guess := tensor.Tanh(model.Forward(x))
 		err := tensor.Sub(guess, target)
 		loss := tensor.Sum(tensor.Mul(err, err))
 
@@ -50,7 +50,7 @@ func main() {
 	fmt.Println("training time:", time.Since(start))
 
 	fmt.Println("\nFinal answers:")
-	guess := model.Forward(x)
+	guess := tensor.Tanh(model.Forward(x))
 	for i := 0; i < 4; i++ {
 		fmt.Printf("[%v %v] → %6.3f   (want %v)\n",
 			x.At(i, 0), x.At(i, 1), guess.At(i, 0), target.At(i, 0))
