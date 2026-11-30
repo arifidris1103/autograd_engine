@@ -37,6 +37,16 @@ func (a *Value) Mul(b *Value) *Value {
 	return out
 }
 
+// Neg makes a new Value: -a.
+func (a *Value) Neg() *Value {
+	return a.Mul(New(-1))
+}
+
+// Sub makes a new Value: a - b.
+func (a *Value) Sub(b *Value) *Value {
+	return a.Add(b.Neg())
+}
+
 // Backward works out the gradient of every Value that led to v.
 func (v *Value) Backward() {
 	// 1. List every Value so that each one comes after the ones it was made from.
