@@ -74,6 +74,45 @@ func main() {
 		fmt.Printf("epoch %d done in %v   test accuracy %.2f%%\n\n",
 			epoch, time.Since(start).Round(time.Second), 100*accuracy(model, test))
 	}
+
+	showMistakes(model, test, 5)
+}
+
+// showMistakes prints the first n test images the model gets wrong, with the
+// correct label and the model's guess.
+func showMistakes(model *nn.Network, d *data.Dataset, n int) {
+	found := 0
+	for start := 0; start < d.N && found < n; start += 1000 {
+		end := min(start+1000, d.N)
+		idx := make([]int, end-start)
+		for i := range idx {
+			idx[i] = start + i
+		}
+		x, labels := d.Batch(idx)
+		for i, guess := range tensor.Argmax(model.Forward(x)) {
+			if guess != labels[i] {
+				fmt.Printf("test image %d — correct %d, guessed %d\n", idx[i], labels[i], guess)
+				show(d.Image(idx[i]))
+				fmt.Println()
+				found++
+				if found == n {
+					return
+				}
+			}
+		}
+	}
+}
+
+// show prints a 28x28 image, using darker characters for darker pixels.
+func show(pixels []byte) {
+	shades := " .:-=+*#%@"
+	for r := 0; r < 28; r++ {
+		for c := 0; c < 28; c++ {
+			p := pixels[r*28+c]
+			fmt.Print(string(shades[int(p)*(len(shades)-1)/255]))
+		}
+		fmt.Println()
+	}
 }
 
 // accuracy runs the model on every image in d and returns the fraction it gets
