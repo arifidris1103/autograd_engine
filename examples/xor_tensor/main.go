@@ -18,7 +18,7 @@ func main() {
 	})
 	target := tensor.FromSlice(4, 1, []float64{-1, 1, 1, -1})
 
-	model := nn.NewNetwork(2, []int{256, 1})
+	model := nn.NewNetwork(2, []int{4, 1})
 	learningRate := 0.1
 
 	start := time.Now()

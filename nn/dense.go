@@ -1,6 +1,7 @@
 package nn
 
 import (
+	"math"
 	"math/rand"
 
 	"github.com/arifidris1103/autograd_engine/tensor"
@@ -14,10 +15,11 @@ type Dense struct {
 
 func NewDense(nInputs, nNeurons int) *Dense {
 	w := tensor.New(nInputs, nNeurons)
+	scale := 1 / math.Sqrt(float64(nInputs)) // more inputs → smaller start
 	for i := range w.Data {
-		w.Data[i] = rand.Float64()*2 - 1 // random start between -1 and 1
+		w.Data[i] = (rand.Float64()*2 - 1) * scale
 	}
-	return &Dense{W: w, B: tensor.New(1, nNeurons)} // biases start at 0
+	return &Dense{W: w, B: tensor.New(1, nNeurons)}
 }
 
 // Forward runs the layer on every example at once.
@@ -41,9 +43,15 @@ func NewNetwork(nInputs int, sizes []int) *Network {
 	return n
 }
 
+// ReLU after hidden layers, tanh after the last
 func (n *Network) Forward(x *tensor.Tensor) *tensor.Tensor {
-	for _, layer := range n.Layers {
-		x = tensor.Tanh(layer.Forward(x))
+	for i, layer := range n.Layers {
+		x = layer.Forward(x)
+		if i < len(n.Layers)-1 {
+			x = tensor.ReLU(x) // hidden layers
+		} else {
+			x = tensor.Tanh(x) // last layer
+		}
 	}
 	return x
 }

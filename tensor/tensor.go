@@ -136,6 +136,25 @@ func Tanh(a *Tensor) *Tensor {
 	return out
 }
 
+// ReLU keeps positive numbers and turns everything else into 0.
+func ReLU(a *Tensor) *Tensor {
+	out := New(a.Rows, a.Cols)
+	for i, v := range a.Data {
+		if v > 0 {
+			out.Data[i] = v
+		}
+	}
+	out.children = []*Tensor{a}
+	out.backward = func() {
+		for i, v := range a.Data {
+			if v > 0 { // gradient passes through only where the input was positive
+				a.Grad[i] += out.Grad[i]
+			}
+		}
+	}
+	return out
+}
+
 // Sub subtracts b from a, number by number.
 func Sub(a, b *Tensor) *Tensor {
 	sameSize("Sub", a, b)

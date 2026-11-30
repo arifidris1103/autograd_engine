@@ -12,7 +12,7 @@ func main() {
 	inputs := [][]float64{{0, 0}, {0, 1}, {1, 0}, {1, 1}}
 	targets := []float64{-1, 1, 1, -1}
 
-	model := nn.NewMLP(2, []int{256, 1})
+	model := nn.NewMLP(2, []int{4, 1})
 	learningRate := 0.1
 
 	start := time.Now()

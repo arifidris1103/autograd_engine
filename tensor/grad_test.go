@@ -47,3 +47,14 @@ func TestSquaredError(t *testing.T) {
 	sameNumbers(t, "guess.Grad", guess.Grad, []float64{4, 8})     // 2 × error
 	sameNumbers(t, "target.Grad", target.Grad, []float64{-4, -8}) // flipped by Sub
 }
+
+func TestReLUGrad(t *testing.T) {
+	a := FromSlice(1, 4, []float64{-2, -0.5, 0.5, 3})
+	y := Sum(ReLU(a)) // 0 + 0 + 0.5 + 3 = 3.5
+	y.Backward()
+
+	if y.Data[0] != 3.5 {
+		t.Errorf("y = %v, want 3.5", y.Data[0])
+	}
+	sameNumbers(t, "a.Grad", a.Grad, []float64{0, 0, 1, 1}) // blocked, blocked, through, through
+}
