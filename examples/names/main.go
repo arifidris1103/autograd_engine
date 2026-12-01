@@ -94,8 +94,7 @@ func main() {
 	}
 }
 
-// evalLoss is the average loss over every example, worked out in chunks of
-// 5000 so memory stays small.
+// evalLoss is the average loss over every example, worked out in chunks of 5000 so memory stays small.
 func evalLoss(m *nn.CharModel, x [][]int, y []int) float64 {
 	total := 0.0
 	for start := 0; start < len(y); start += 5000 {

@@ -6,8 +6,7 @@ It includes reverse-mode automatic differentiation (autograd), a tensor type, la
 
 - a digit classifier that reaches **97.19% test accuracy on MNIST**
 - a character-level language model that invents new names, cutting validation loss from **2.4550** (a counting baseline) to **2.1492**
-
-Next is a tiny transformer with self-attention, built on the same engine.
+- a small **transformer** with multi-head self-attention and an Adam optimiser, reaching **2.0753** on the same task
 
 ## Results
 
@@ -52,18 +51,35 @@ Network: 3 letters → 10-number embedding each → 200 ReLU neurons → 27 scor
 
 Some names it invented: *camariyah, daleigh, kashana, dalanna, zaylera, veston*.
 
+### Transformer (names)
+
+The same task and the same held-back names, now with a transformer that reads the whole name so far instead of a fixed window of 3 letters.
+
+| Model | Parameters | Validation loss |
+|---|---|---|
+| Bigram (counting) | 729 (a 27 × 27 table) | 2.4550 |
+| MLP, 3 letters of context | 11,897 | 2.1492 |
+| **Transformer, 1 block, 4 heads** | **14,747** | **2.0753** |
+
+The transformer is only about 25% bigger than the MLP; the improvement comes from what it can look at, not from size. Training: 9,000 steps of Adam, batch of 32 names, learning rate 0.01 dropping to 0.001 for the last 3,000 steps. About 2 minutes 40 seconds on a MacBook Air.
+
+Some names it invented: *farigan, aylenia, callynn, haydyn, jevawyn, kyliana*.
+
 ## Project layout
 
 ```
 autograd/   scalar autograd: a Value that remembers how it was computed
-tensor/     2-D tensors with autograd: MatMul, AddRow, ReLU, Tanh, Sub, Mul,
-            Sum, Embed, SoftmaxCrossEntropy, plus Softmax, Argmax, Transpose
-nn/         layers: a scalar MLP (nn.go), a tensor-based Dense/Network (dense.go)
-            and a character-level model (charmodel.go)
+tensor/     2-D tensors with autograd: MatMul, AddRow, Add, Scale, Transpose,
+            ReLU, Tanh, Sub, Mul, Sum, Embed, ConcatCols, CausalSoftmax,
+            SoftmaxCrossEntropy, plus Softmax and Argmax for reading results
+nn/         a scalar MLP (nn.go), a tensor-based Dense/Network (dense.go),
+            a character-level MLP (charmodel.go), a transformer (transformer.go)
+            and the Adam optimiser (adam.go)
 data/       MNIST loader (reads the original gzipped IDX files)
-text/       vocabulary, next-character examples, train/validation split, bigram model
+text/       vocabulary, next-character examples, whole-name sequences,
+            train/validation split, bigram model, statistics for generated names
 examples/   runnable programs: xor, xor_tensor, mnist_peek, mnist,
-            names_peek, bigram, names
+            names_peek, bigram, names, transformer
 ```
 
 ## Running it
@@ -84,6 +100,7 @@ go run ./examples/mnist        # train and report test accuracy
 go run ./examples/names_peek   # vocabulary and example training pairs
 go run ./examples/bigram       # counting baseline and its made-up names
 go run ./examples/names        # train the neural model and generate names
+go run ./examples/transformer  # train the transformer, generate and measure names
 ```
 
 **Getting MNIST.** The data isn't committed. Download the four files into `data/mnist/`:
@@ -167,6 +184,26 @@ The same job a large language model does, at a tiny scale: look at what came bef
 
   Three letters of context fix the first two, because the model can see that it's at the start of a name or has already repeated a letter. Long names only partly improve: a 3-letter window can't see how long the name already is. That is the problem attention, in milestone 7, is designed to solve.
 
+### 7. A transformer
+
+Every position looks back at **all** earlier positions and decides how much each one matters. Each position produces a *query* (what it's looking for), a *key* (what it contains) and a *value* (what it passes on); a query-key match decides how much of each value to take. As grid operations: scores = Q × Kᵀ ÷ √(head size), weights = CausalSoftmax(scores), output = weights × V.
+
+- **New operations:** `Add`, `Scale`, `Transpose` with gradients, `ConcatCols` and `CausalSoftmax`, all covered by one gradient check that builds a two-head attention layer with a residual connection. Softmax followed by something other than cross-entropy needs the general softmax gradient: probability × (gradient − the probability-weighted average gradient in that row).
+- **No peeking.** Position *i* may only attend to positions 0..*i*, or it could read its own answer during training. A behaviour test checks that changing a later letter leaves earlier outputs exactly unchanged. Swapping in ordinary softmax made it fail at position 0, which in the real model can only see itself.
+- **Position embeddings.** Attention takes a weighted average, and an average ignores order, so without positions the model couldn't tell `ana` from `naa`. Each position gets its own learned row, added to the letter's row.
+- **Whole names as sequences.** Input `.emma`, target `emma.`: the same five predictions as the MLP, done in one pass, so the losses stay directly comparable.
+- **Block structure.** 4 heads of 8 numbers side by side, a projection, and a feed-forward network (32 → 128 → 32), each added onto its input through a residual connection, so information is added to rather than replaced, and gradients get a direct path back.
+- **Adam.** Plain gradient descent was too slow on the transformer: after 2,000 steps it reached 2.2792, against 2.1120 with Adam. Adam keeps, for every number, a running average of its gradients (momentum, which forgets 10% per step, unlike the milestone 2 bug that never forgot) and of its squared gradients (so each number gets its own step size). On the first step every number moves by exactly the learning rate, whatever its gradient size.
+- **What it fixed.** Over 1,000 generated names each:
+
+  | | Bigram | MLP | Transformer | Real names |
+  |---|---|---|---|---|
+  | Names of 0–1 letters | 142 | 0 | 2 | 0 |
+  | Triple letters | 10 | 0 | 1 | 0 |
+  | Names of 12+ letters | 151 | 53 | **0** | 2 |
+
+  Seeing the whole name, the transformer stopped producing over-long names. A couple of very short names and triple letters still appear by chance in 1,000 samples.
+
 ## Roadmap
 
 - [x] 1. Scalar autograd
@@ -175,7 +212,7 @@ The same job a large language model does, at a tiny scale: look at what came bef
 - [x] 4. Tensor engine
 - [x] 5. MNIST: 97.19%
 - [x] 6. Character-level model: validation loss 2.1492 vs 2.4550 for counting
-- [ ] 7. Tiny transformer with self-attention
+- [x] 7. Transformer with multi-head self-attention: validation loss 2.0753
 - [ ] Faster matrix multiply (benchmarks, cache-friendly loops, goroutines)
 
 ## Acknowledgements
