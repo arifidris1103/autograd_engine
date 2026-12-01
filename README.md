@@ -204,19 +204,6 @@ Every position looks back at **all** earlier positions and decides how much each
 
   Seeing the whole name, the transformer stopped producing over-long names. A couple of very short names and triple letters still appear by chance in 1,000 samples.
 
-## Roadmap
-
-- [x] 1. Scalar autograd
-- [x] 2. MLP learns XOR
-- [x] 3. Numerical gradient check
-- [x] 4. Tensor engine
-- [x] 5. MNIST: 97.19%
-- [x] 6. Character-level model: validation loss 2.1492 vs 2.4550 for counting
-- [x] 7. Transformer with multi-head self-attention: validation loss 2.0753
-- [ ] Faster matrix multiply (benchmarks, cache-friendly loops, goroutines)
-
 ## Acknowledgements
-
-Inspired by Matteo Madeddu's post [Build a multilayer perceptron with Golang](https://madeddu.xyz/posts/neuralnetwork/). This project takes a different design (autograd and tensors rather than per-neuron structs) and is written independently.
 
 The names dataset comes from Andrej Karpathy's [makemore](https://github.com/karpathy/makemore).
