@@ -271,29 +271,43 @@ func Softmax(a *Tensor) *Tensor {
 	return out
 }
 
-// SoftmaxCrossEntropy turns each row of scores into probabilities and returns
-// the average of -log(probability of the correct answer) as a 1×1 loss.
-// labels[r] is the correct column for row r.
 func SoftmaxCrossEntropy(scores *Tensor, labels []int) *Tensor {
+	return WeightedSoftmaxCrossEntropy(scores, labels, nil)
+}
+
+// WeightedSoftmaxCrossEntropy is SoftmaxCrossEntropy where each class counts
+// for a different amount: an example of class c counts classWeights[c] times.
+// The result is the weighted average. nil weights = every class counts once.
+func WeightedSoftmaxCrossEntropy(scores *Tensor, labels []int, classWeights []float64) *Tensor {
 	if len(labels) != scores.Rows {
 		panic(fmt.Sprintf("SoftmaxCrossEntropy: %d rows but %d labels", scores.Rows, len(labels)))
 	}
+	if classWeights != nil && len(classWeights) != scores.Cols {
+		panic(fmt.Sprintf("SoftmaxCrossEntropy: %d class weights for %d classes", len(classWeights), scores.Cols))
+	}
+	weight := func(label int) float64 {
+		if classWeights == nil {
+			return 1
+		}
+		return classWeights[label]
+	}
 	probs := Softmax(scores)
-	n := float64(scores.Rows)
 
 	out := New(1, 1)
+	total := 0.0 // the sum of every example's weight
 	for r, label := range labels {
 		if label < 0 || label >= scores.Cols {
 			panic(fmt.Sprintf("SoftmaxCrossEntropy: label %d out of range 0..%d", label, scores.Cols-1))
 		}
-		out.Data[0] -= math.Log(probs.At(r, label))
+		out.Data[0] -= weight(label) * math.Log(probs.At(r, label))
+		total += weight(label)
 	}
-	out.Data[0] /= n // average, not sum
+	out.Data[0] /= total // weighted average
 
 	out.children = []*Tensor{scores}
 	out.backward = func() {
-		g := out.Grad[0] / n
 		for r, label := range labels {
+			g := out.Grad[0] * weight(label) / total
 			for c := 0; c < scores.Cols; c++ {
 				p := probs.At(r, c)
 				if c == label {
