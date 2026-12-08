@@ -11,6 +11,11 @@ import (
 // A loaded network must give exactly the same answers as the one that was saved.
 func TestSaveLoadRoundTrip(t *testing.T) {
 	original := NewNetwork(3, []int{4, 2})
+	for _, l := range original.Layers {
+		for i := range l.B.Data {
+			l.B.Data[i] = 0.1 * float64(i+1)
+		}
+	}
 	var buf bytes.Buffer
 	if err := original.Save(&buf); err != nil {
 		t.Fatal(err)
